@@ -34,6 +34,20 @@ function leadcrm_handle_cf7_submission(\WPCF7_ContactForm $contact_form): void
     $message      = ($raw_message !== '' ? sanitize_textarea_field($raw_message) : '') ?: null;
     $form_slug    = sanitize_key($contact_form->name()) ?: null;
 
+
+    // ২.৫ অ্যাট্রিবিউশন ডাটা বের করা (হিডেন ফিল্ড অগ্রাধিকার পাবে, না থাকলে কুকি)
+    $attribution = leadcrm_normalize_attribution_data($data['leadcrm_attribution'] ?? null)
+        ?? leadcrm_get_attribution_from_cookie();
+
+    $meta = [
+        'form_name' => $form_slug,
+        'message'   => $message,
+    ];
+
+    if ($attribution !== null) {
+        $meta['attribution'] = $attribution;
+    }
+
     // ৩. ডাটাবেস স্কিমা অনুযায়ী ফাইনাল অ্যারে তৈরি
     $lead = [
         'name'         => $name,
@@ -43,10 +57,7 @@ function leadcrm_handle_cf7_submission(\WPCF7_ContactForm $contact_form): void
         'website_url'  => $website_url,
         'status'       => 'new',
         'source'       => 'contact-form-7',
-        'meta'         => [
-            'form_name' => $form_slug,
-            'message'   => $message,
-        ],
+        'meta'         => $meta,
     ];
 
     $normalized = leadcrm_normalize_lead($lead);

@@ -41,6 +41,17 @@ function leadcrm_persist_chatbot_lead(array $data): ?int
 {
     $raw_company = $data['company'] ?? $data['company_name'] ?? null;
 
+    $attribution = leadcrm_normalize_attribution_data($data['attribution'] ?? null)
+        ?? leadcrm_get_attribution_from_cookie();
+
+    $meta = [
+        'message' => isset($data['message']) && is_scalar($data['message']) ? sanitize_textarea_field((string) $data['message']) : null,
+    ];
+
+    if ($attribution !== null) {
+        $meta['attribution'] = $attribution;
+    }
+
     $lead = [
         'name'         => isset($data['name']) && is_scalar($data['name']) ? sanitize_text_field((string) $data['name']) : null,
         'email'        => isset($data['email']) && is_scalar($data['email']) ? sanitize_email((string) $data['email']) : null,
@@ -49,9 +60,7 @@ function leadcrm_persist_chatbot_lead(array $data): ?int
         'website_url'  => isset($data['website_url']) && is_scalar($data['website_url']) ? esc_url_raw((string) $data['website_url']) : null,
         'status'       => 'new',
         'source'       => 'ai_chatbot',
-        'meta'         => [
-            'message' => isset($data['message']) && is_scalar($data['message']) ? sanitize_textarea_field((string) $data['message']) : null,
-        ],
+        'meta'         => $meta,
     ];
 
     $normalized = leadcrm_normalize_lead($lead);
@@ -61,6 +70,7 @@ function leadcrm_persist_chatbot_lead(array $data): ?int
 
     return leadcrm_capture_lead($normalized);
 }
+
 
 /** Normalize incoming chatbot webhook JSON payload and persist. */
 function leadcrm_handle_chatbot_webhook(\WP_REST_Request $request): \WP_REST_Response

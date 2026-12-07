@@ -28,10 +28,33 @@ require_once __DIR__ . '/includes/hubspot_inbound_webhook.php';
 require_once __DIR__ . '/includes/chatbot_inbound_webhook.php';
 require_once __DIR__ . '/includes/meta_inbound_webhook.php';
 
+require_once __DIR__ . '/includes/attribution_helper.php';
+
 register_activation_hook(__FILE__, 'leadcrm_activate');
 register_deactivation_hook(__FILE__, 'leadcrm_deactivate');
 
 function leadcrm_deactivate(): void
 {
     wp_clear_scheduled_hook(LEADCRM_DRAIN_HOOK);
+}
+
+
+add_action('wp_enqueue_scripts', 'leadcrm_enqueue_attribution_script');
+
+function leadcrm_enqueue_attribution_script(): void
+{
+    $script_rel_path = 'assets/js/leadcrm-attribution.js';
+    $script_file     = plugin_dir_path(__FILE__) . $script_rel_path;
+
+    if (! file_exists($script_file)) {
+        return;
+    }
+
+    wp_enqueue_script(
+        'leadcrm-attribution',
+        plugin_dir_url(__FILE__) . $script_rel_path,
+        [],
+        (string) filemtime($script_file),
+        false // false মানে এটি <head> ট্যাগে লোড হবে, যাতে পেজ লোড হওয়ার সাথে সাথেই UTM ধরতে পারে
+    );
 }

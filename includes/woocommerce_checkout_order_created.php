@@ -27,6 +27,8 @@ function leadcrm_capture_wc_order($order): void
 
     $paid = $order->is_paid() || in_array($order->get_status(), ['processing', 'completed'], true);
 
+    $attribution = leadcrm_get_attribution_from_cookie();
+
     $normalized = leadcrm_normalize_lead(
         [
             'name'         => trim($order->get_billing_first_name() . ' ' . $order->get_billing_last_name()),
@@ -35,6 +37,7 @@ function leadcrm_capture_wc_order($order): void
             'company_name' => $order->get_billing_company(),
             'status'       => $paid ? 'converted' : 'new',
             'source'       => $paid ? 'woocommerce_order' : 'woocommerce_checkout',
+            'meta'         => $attribution !== null ? ['attribution' => $attribution] : [],
         ]
     );
 

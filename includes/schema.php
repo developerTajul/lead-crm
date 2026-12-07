@@ -7,7 +7,7 @@ if (! defined('ABSPATH')) {
 }
 
 if (! defined('LEADCRM_SCHEMA_VERSION')) {
-    define('LEADCRM_SCHEMA_VERSION', '3.1.0');
+    define('LEADCRM_SCHEMA_VERSION', '3.2.0');
 }
 
 add_action('plugins_loaded', 'leadcrm_maybe_upgrade_schema');
@@ -35,24 +35,28 @@ function leadcrm_schema(): array
             PRIMARY KEY  (id),
             UNIQUE KEY leads_uuid (uuid),
             UNIQUE KEY leads_email (email),
-            UNIQUE KEY leads_phone (phone),
-            KEY leads_status_source (status, source)
+            KEY leads_phone (phone),
+            KEY leads_status_source (status, source),
+            KEY leads_updated_at (updated_at)
         ) $charset;",
 
         "CREATE TABLE {$wpdb->prefix}sync_events (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            local_entity_id bigint(20) unsigned DEFAULT NULL,
             idempotency_key varchar(191) NOT NULL,
             provider varchar(50) NOT NULL,
             event_type varchar(100) NOT NULL,
             payload_json longtext NOT NULL,
             status varchar(30) NOT NULL DEFAULT 'pending',
             attempts tinyint(3) unsigned NOT NULL DEFAULT 0,
+            next_retry_at datetime DEFAULT NULL,
             last_error text,
             processed_at datetime DEFAULT NULL,
             created_at datetime NOT NULL,
             PRIMARY KEY  (id),
             UNIQUE KEY sync_events_key (idempotency_key),
-            KEY sync_events_status (status, id)
+            KEY sync_events_poll (status, next_retry_at, id),
+            KEY sync_events_entity (local_entity_id)
         ) $charset;",
 
         "CREATE TABLE {$wpdb->prefix}crm_mappings (

@@ -35,12 +35,17 @@ function leadcrm_normalize_lead(array $lead): ?array
     ];
 }
 
+
 /** Map normalized lead data to HubSpot Contact properties. */
 function leadcrm_map_to_hubspot_properties(array $lead, string $lead_uuid): array
 {
     $parts      = array_values(array_filter(explode(' ', $lead['name'] ?? '')));
     $last_name  = count($parts) > 1 ? array_pop($parts) : null;
     $first_name = $parts ? implode(' ', $parts) : null;
+
+    $attr  = is_array($lead['meta']['attribution'] ?? null) ? $lead['meta']['attribution'] : [];
+    $first = is_array($attr['first_touch'] ?? null) ? $attr['first_touch'] : [];
+    $last  = is_array($attr['last_touch'] ?? null) ? $attr['last_touch'] : [];
 
     $properties = [
         'firstname'              => $first_name,
@@ -52,17 +57,28 @@ function leadcrm_map_to_hubspot_properties(array $lead, string $lead_uuid): arra
         'lead_source'            => $lead['source'] ?? null,
         'message'                => $lead['meta']['message'] ?? null,
         'leadbridge_external_id' => $lead_uuid,
+        // B2B Attribution Properties (Hybrid: Custom + HubSpot Native Click IDs)
+        'original_source'        => $first['utm_source'] ?? null,
+        'latest_campaign'        => $last['utm_campaign'] ?? ($first['utm_campaign'] ?? null),
+        'gclid'     => $last['gclid'] ?? ($first['gclid'] ?? null),
+        'fbclid'   => $last['fbclid'] ?? ($first['fbclid'] ?? null),
     ];
 
     return array_filter($properties);
 }
 
-/** Merge existing JSON meta with incoming meta array. */
+/** Merge existing JSON meta with incoming meta array while preserving first_touch attribution. */
 function leadcrm_merge_meta_json(?string $existing_json, array $new_meta): ?string
 {
     $decoded  = ($existing_json && is_string($existing_json)) ? json_decode($existing_json, true) : [];
     $existing = is_array($decoded) ? $decoded : [];
-    $merged   = array_merge($existing, $new_meta);
+
+    // পুরনো লিডের সাথে নতুন ডাটা মার্জ হওয়ার সময় আগের first_touch সুরক্ষিত রাখা
+    if (isset($existing['attribution']['first_touch']) && isset($new_meta['attribution'])) {
+        $new_meta['attribution']['first_touch'] = $existing['attribution']['first_touch'];
+    }
+
+    $merged = array_merge($existing, $new_meta);
 
     return $merged ? (wp_json_encode($merged) ?: null) : null;
 }

@@ -27,6 +27,8 @@ function leadcrm_capture_wc_store_api_customer(\WC_Customer $customer, \WP_REST_
     $phone      = (string) ($billing['phone'] ?? $shipping['phone'] ?? $customer->get_billing_phone() ?: $customer->get_shipping_phone());
     $company    = (string) ($billing['company'] ?? $shipping['company'] ?? $customer->get_billing_company() ?: $customer->get_shipping_company());
 
+    $attribution = leadcrm_get_attribution_from_cookie();
+
     $normalized = leadcrm_normalize_lead(
         [
             'name'         => trim($first_name . ' ' . $last_name),
@@ -35,6 +37,7 @@ function leadcrm_capture_wc_store_api_customer(\WC_Customer $customer, \WP_REST_
             'company_name' => $company,
             'status'       => 'new',
             'source'       => 'woocommerce_abandoned_checkout',
+            'meta'         => $attribution !== null ? ['attribution' => $attribution] : [],
         ]
     );
 
@@ -61,6 +64,8 @@ function leadcrm_capture_wc_block_abandoned_checkout(\WC_Order $order, \WP_REST_
     $phone      = (string) ($billing['phone'] ?? $shipping['phone'] ?? $order->get_billing_phone() ?: $order->get_shipping_phone());
     $company    = (string) ($billing['company'] ?? $shipping['company'] ?? $order->get_billing_company() ?: $order->get_shipping_company());
 
+    $attribution = leadcrm_get_attribution_from_cookie();
+
     $normalized = leadcrm_normalize_lead(
         [
             'name'         => trim($first_name . ' ' . $last_name),
@@ -69,6 +74,7 @@ function leadcrm_capture_wc_block_abandoned_checkout(\WC_Order $order, \WP_REST_
             'company_name' => $company,
             'status'       => 'new',
             'source'       => 'woocommerce_abandoned_checkout',
+            'meta'         => $attribution !== null ? ['attribution' => $attribution] : [],
         ]
     );
 
@@ -93,6 +99,8 @@ function leadcrm_capture_wc_classic_abandoned_checkout(string $post_data): void
     $phone      = isset($fields['billing_phone']) && is_scalar($fields['billing_phone']) ? (string) $fields['billing_phone'] : '';
     $company    = isset($fields['billing_company']) && is_scalar($fields['billing_company']) ? (string) $fields['billing_company'] : '';
 
+    $attribution = leadcrm_get_attribution_from_cookie();
+    
     $normalized = leadcrm_normalize_lead(
         [
             'name'         => trim($first_name . ' ' . $last_name),
@@ -101,6 +109,7 @@ function leadcrm_capture_wc_classic_abandoned_checkout(string $post_data): void
             'company_name' => $company,
             'status'       => 'new',
             'source'       => 'woocommerce_abandoned_checkout',
+            'meta'         => $attribution !== null ? ['attribution' => $attribution] : [],
         ]
     );
 
