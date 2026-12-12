@@ -72,6 +72,14 @@ function leadcrm_handle_export_leads(\WP_REST_Request $request): \WP_REST_Respon
         $meta        = is_array($meta) ? $meta : [];
         $attribution = isset($meta['attribution']) && is_array($meta['attribution']) ? $meta['attribution'] : [];
         $first_touch = isset($attribution['first_touch']) && is_array($attribution['first_touch']) ? $attribution['first_touch'] : [];
+        $last_touch  = isset($attribution['last_touch']) && is_array($attribution['last_touch']) ? $attribution['last_touch'] : [];
+
+        // first_touch যদি 'direct' বা 'none' হয়, তবে last_touch থেকে আসল ক্যাম্পেইন সোর্স অগ্রাধিকার পাবে
+        $first_src = isset($first_touch['utm_source']) && $first_touch['utm_source'] !== 'direct' ? $first_touch['utm_source'] : null;
+        $first_med = isset($first_touch['utm_medium']) && $first_touch['utm_medium'] !== 'none' ? $first_touch['utm_medium'] : null;
+
+        $resolved_source = $first_src ?? $last_touch['utm_source'] ?? $first_touch['utm_source'] ?? 'direct';
+        $resolved_medium = $first_med ?? $last_touch['utm_medium'] ?? $first_touch['utm_medium'] ?? 'none';
 
         $created_ts = strtotime((string) $row['created_at'] . ' UTC');
         $updated_ts = strtotime((string) $row['updated_at'] . ' UTC');
@@ -80,8 +88,8 @@ function leadcrm_handle_export_leads(\WP_REST_Request $request): \WP_REST_Respon
             'lead_id'    => (int) $row['id'],
             'status'     => (string) ($row['status'] ?: 'new'),
             'source'     => (string) ($row['source'] ?: 'unknown'),
-            'utm_source' => (string) ($first_touch['utm_source'] ?? 'direct'),
-            'utm_medium' => (string) ($first_touch['utm_medium'] ?? 'none'),
+            'utm_source' => (string) $resolved_source,
+            'utm_medium' => (string) $resolved_medium,
             'budget'     => isset($meta['deal_amount']) && is_numeric($meta['deal_amount']) ? (float) $meta['deal_amount'] : 0.0,
             'created_at' => $created_ts !== false ? gmdate('Y-m-d\TH:i:s\Z', $created_ts) : gmdate('Y-m-d\TH:i:s\Z'),
             'updated_at' => $updated_ts !== false ? gmdate('Y-m-d\TH:i:s\Z', $updated_ts) : gmdate('Y-m-d\TH:i:s\Z'),

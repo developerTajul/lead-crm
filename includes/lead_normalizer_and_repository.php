@@ -47,8 +47,11 @@ function leadcrm_map_to_hubspot_properties(array $lead, string $lead_uuid): arra
     $first = is_array($attr['first_touch'] ?? null) ? $attr['first_touch'] : [];
     $last  = is_array($attr['last_touch'] ?? null) ? $attr['last_touch'] : [];
 
-    $utm_source   = $first['utm_source'] ?? ($last['utm_source'] ?? null);
-    $utm_medium   = $first['utm_medium'] ?? ($last['utm_medium'] ?? null);
+    $first_source = isset($first['utm_source']) && $first['utm_source'] !== 'direct' ? $first['utm_source'] : null;
+    $first_medium = isset($first['utm_medium']) && $first['utm_medium'] !== 'none' ? $first['utm_medium'] : null;
+
+    $utm_source   = $first_source ?? ($last['utm_source'] ?? ($first['utm_source'] ?? null));
+    $utm_medium   = $first_medium ?? ($last['utm_medium'] ?? ($first['utm_medium'] ?? null));
     $utm_campaign = $last['utm_campaign'] ?? ($first['utm_campaign'] ?? null);
     $gclid        = $last['gclid'] ?? ($first['gclid'] ?? null);
     $fbclid       = $last['fbclid'] ?? ($first['fbclid'] ?? null);
