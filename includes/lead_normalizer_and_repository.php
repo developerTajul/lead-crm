@@ -36,7 +36,7 @@ function leadcrm_normalize_lead(array $lead): ?array
 }
 
 
-/** Map normalized lead data to HubSpot Contact properties. */
+/** Map normalized lead data to HubSpot Contact properties (Dual-Support: Custom + Native). */
 function leadcrm_map_to_hubspot_properties(array $lead, string $lead_uuid): array
 {
     $parts      = array_values(array_filter(explode(' ', $lead['name'] ?? '')));
@@ -46,6 +46,12 @@ function leadcrm_map_to_hubspot_properties(array $lead, string $lead_uuid): arra
     $attr  = is_array($lead['meta']['attribution'] ?? null) ? $lead['meta']['attribution'] : [];
     $first = is_array($attr['first_touch'] ?? null) ? $attr['first_touch'] : [];
     $last  = is_array($attr['last_touch'] ?? null) ? $attr['last_touch'] : [];
+
+    $utm_source   = $first['utm_source'] ?? ($last['utm_source'] ?? null);
+    $utm_medium   = $first['utm_medium'] ?? ($last['utm_medium'] ?? null);
+    $utm_campaign = $last['utm_campaign'] ?? ($first['utm_campaign'] ?? null);
+    $gclid        = $last['gclid'] ?? ($first['gclid'] ?? null);
+    $fbclid       = $last['fbclid'] ?? ($first['fbclid'] ?? null);
 
     $properties = [
         'firstname'              => $first_name,
@@ -57,12 +63,24 @@ function leadcrm_map_to_hubspot_properties(array $lead, string $lead_uuid): arra
         'lead_source'            => $lead['source'] ?? null,
         'message'                => $lead['meta']['message'] ?? null,
         'leadbridge_external_id' => $lead_uuid,
-        // B2B Attribution Properties (Hybrid: Custom + HubSpot Native Click IDs)
-        'original_source'        => $first['utm_source'] ?? null,
-        'latest_campaign'        => $last['utm_campaign'] ?? ($first['utm_campaign'] ?? null),
-        'gclid'     => $last['gclid'] ?? ($first['gclid'] ?? null),
-        'fbclid'   => $last['fbclid'] ?? ($first['fbclid'] ?? null),
+
+        // ১. কাস্টম অ্যাট্রিবিউশন প্রপার্টি (Free ও Paid সব HubSpot পোর্টালে কাজ করবে)
+        'utm_source'             => $utm_source,
+        'utm_medium'             => $utm_medium,
+        'utm_campaign'           => $utm_campaign,
+        'original_source'        => $utm_source,
+        'latest_campaign'        => $utm_campaign,
+        'gclid'                  => $gclid,
+        'fbclid'                 => $fbclid,
     ];
+
+    // ২. নেটিভ HubSpot সাপোর্ট (ক্লায়েন্ট সাইটে HubSpot Tracking Code থাকলে)
+    if (function_exists('leadcrm_get_hubspot_utk')) {
+        $utk = leadcrm_get_hubspot_utk();
+        if ($utk !== null) {
+            $properties['hubspot_utk'] = $utk;
+        }
+    }
 
     return array_filter($properties);
 }

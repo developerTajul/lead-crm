@@ -119,7 +119,63 @@ function leadcrm_process_inbound_hubspot_event(array $payload): bool|\WP_Error
         return new \WP_Error('missing_object_id', 'Missing HubSpot objectId.');
     }
 
+    $sub_type  = (string) ($payload['subscriptionType'] ?? '');
+    $prop      = (string) ($payload['propertyName'] ?? '');
+    $value     = isset($payload['propertyValue']) && is_scalar($payload['propertyValue']) ? trim((string) $payload['propertyValue']) : '';
     $map_table = $wpdb->prefix . 'crm_mappings';
+
+    // ১. Deal Stage ও Amount আপডেট হ্যান্ডেল করা (HubSpot Deal -> Local wp_leads)
+    if ($sub_type === 'deal.propertyChange') {
+        $lead_id = (int) $wpdb->get_var(
+            $wpdb->prepare("SELECT local_entity_id FROM {$map_table} WHERE provider = 'hubspot_deal' AND crm_record_id = %s LIMIT 1", $remote_id)
+        );
+
+        if ($lead_id <= 0) {
+            return true;
+        }
+
+        // ক) Deal Stage বদলে 'closedwon' বা 'closedlost' হলে লোকাল wp_leads.status আপডেট হয়ে ডাইনামিকভাবে HubSpot Contact-এ সিঙ্ক হবে
+        if ($prop === 'dealstage' && in_array(strtolower($value), ['closedwon', 'closedlost'], true)) {
+            $new_status = strtolower($value) === 'closedwon' ? 'won' : 'lost';
+
+            $wpdb->update(
+                $wpdb->prefix . 'leads',
+                [
+                    'status'     => $new_status,
+                    'updated_at' => gmdate('Y-m-d H:i:s'),
+                ],
+                ['id' => $lead_id]
+            );
+
+            leadcrm_sync_contact_status_to_hubspot($lead_id, $new_status);
+            return true;
+        }
+
+        // খ) Deal Amount বসানো বা পরিবর্তন হলে তা meta_json-এ 'deal_amount' হিসেবে সেভ হবে
+        if ($prop === 'amount' && is_numeric($value)) {
+            $existing_meta = $wpdb->get_var(
+                $wpdb->prepare("SELECT meta_json FROM {$wpdb->prefix}leads WHERE id = %d LIMIT 1", $lead_id)
+            );
+
+            $merged_meta = leadcrm_merge_meta_json(
+                is_string($existing_meta) ? $existing_meta : null,
+                ['deal_amount' => (float) $value]
+            );
+
+            $wpdb->update(
+                $wpdb->prefix . 'leads',
+                [
+                    'meta_json'  => $merged_meta,
+                    'updated_at' => gmdate('Y-m-d H:i:s'),
+                ],
+                ['id' => $lead_id]
+            );
+            return true;
+        }
+
+        return true;
+    }
+
     $lead_id   = (int) $wpdb->get_var(
         $wpdb->prepare("SELECT local_entity_id FROM {$map_table} WHERE provider = 'hubspot' AND crm_record_id = %s LIMIT 1", $remote_id)
     );
@@ -168,4 +224,58 @@ function leadcrm_process_inbound_hubspot_event(array $payload): bool|\WP_Error
     $wpdb->update($wpdb->prefix . 'leads', $updates, ['id' => $lead_id]);
 
     return true;
+}
+
+/** Map local wp_leads.status values dynamically to HubSpot hs_lead_status internal values. */
+function leadcrm_map_status_to_hubspot(string $local_status): string
+{
+    $normalized = strtolower(trim($local_status));
+
+    $map = [
+        'new'       => 'NEW',
+        'open'      => 'IN_PROGRESS',
+        'contacted' => 'IN_PROGRESS',
+        'qualified' => 'OPEN_DEAL',
+        'won'       => 'WON',
+        'lost'      => 'UNQUALIFIED',
+    ];
+
+    return $map[$normalized] ?? strtoupper($normalized);
+}
+
+/** Dynamically sync a lead's current wp_leads.status to the linked HubSpot Contact. */
+function leadcrm_sync_contact_status_to_hubspot(int $lead_id, ?string $status = null): bool
+{
+    global $wpdb;
+
+    if ($lead_id <= 0 || ! function_exists('leadcrm_hs_request')) {
+        return false;
+    }
+
+    if ($status === null) {
+        $status = (string) $wpdb->get_var(
+            $wpdb->prepare("SELECT status FROM {$wpdb->prefix}leads WHERE id = %d LIMIT 1", $lead_id)
+        );
+    }
+
+    if ($status === '') {
+        return false;
+    }
+
+    $map_table         = $wpdb->prefix . 'crm_mappings';
+    $contact_remote_id = (string) $wpdb->get_var(
+        $wpdb->prepare("SELECT crm_record_id FROM {$map_table} WHERE provider = 'hubspot' AND local_entity_id = %d LIMIT 1", $lead_id)
+    );
+
+    if ($contact_remote_id === '') {
+        return false;
+    }
+
+    $response = leadcrm_hs_request('PATCH', '/crm/v3/objects/contacts/' . rawurlencode($contact_remote_id), [
+        'properties' => [
+            'hs_lead_status' => leadcrm_map_status_to_hubspot($status),
+        ],
+    ]);
+
+    return ! is_wp_error($response);
 }

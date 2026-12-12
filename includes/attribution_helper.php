@@ -17,7 +17,7 @@ function leadcrm_sanitize_attribution_touch(mixed $touch): ?array
 
     $clean = [];
 
-    $text_keys = ['utm_source', 'utm_medium', 'utm_campaign', 'gclid', 'fbclid', 'timestamp'];
+    $text_keys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid', 'timestamp'];
     foreach ($text_keys as $key) {
         if (isset($touch[$key]) && is_scalar($touch[$key])) {
             $val = trim(sanitize_text_field((string) $touch[$key]));
@@ -28,7 +28,6 @@ function leadcrm_sanitize_attribution_touch(mixed $touch): ?array
     }
 
     if (isset($touch['landing_page']) && is_scalar($touch['landing_page'])) {
-        
         $url = trim(esc_url_raw((string) $touch['landing_page']));
         if ($url !== '') {
             $clean['landing_page'] = $url;
@@ -80,4 +79,18 @@ function leadcrm_get_attribution_from_cookie(): ?array
     }
 
     return leadcrm_normalize_attribution_data($_COOKIE['leadcrm_attr']);
+}
+
+
+/**
+ * HubSpot Tracking Code সক্রিয় থাকলে ব্রাউজারের $_COOKIE['hubspotutk'] পড়া।
+ */
+function leadcrm_get_hubspot_utk(): ?string
+{
+    if (empty($_COOKIE['hubspotutk']) || ! is_string($_COOKIE['hubspotutk'])) {
+        return null;
+    }
+
+    $utk = trim(sanitize_text_field(wp_unslash($_COOKIE['hubspotutk'])));
+    return $utk !== '' ? $utk : null;
 }

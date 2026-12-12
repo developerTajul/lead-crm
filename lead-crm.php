@@ -22,11 +22,13 @@ require_once __DIR__ . '/includes/woocommerce_checkout_order_created.php';
 require_once __DIR__ . '/includes/lead_normalizer_and_repository.php';
 require_once __DIR__ . '/includes/sync_event_repository.php';
 require_once __DIR__ . '/includes/hubspot_sync_worker.php';
+require_once __DIR__ . '/includes/hubspot_crm_associations.php';
 require_once __DIR__ . '/includes/woocommerce_abandoned_checkout.php';
 
 require_once __DIR__ . '/includes/hubspot_inbound_webhook.php';
 require_once __DIR__ . '/includes/chatbot_inbound_webhook.php';
 require_once __DIR__ . '/includes/meta_inbound_webhook.php';
+require_once __DIR__ . '/includes/export_leads_api.php';
 
 require_once __DIR__ . '/includes/attribution_helper.php';
 

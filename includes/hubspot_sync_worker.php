@@ -65,6 +65,11 @@ function leadcrm_step4b_process_event(array $event): void
 
         $props  = leadcrm_map_to_hubspot_properties($payload['lead'], (string) $payload['lead_uuid']);
         $result = leadcrm_step4b_sync_hubspot_contact((int) $payload['lead_id'], $props);
+
+        // নতুন যোগ করা অংশ: Contact তৈরি সফল হলে এবং source 'contact-form-7' হলে Association তৈরি হবে
+        if (! is_wp_error($result)) {
+            $result = leadcrm_sync_cf7_associations($payload['lead'], $result, (int) $payload['lead_id']);
+        }
     }
 
     if (is_wp_error($result)) {
@@ -75,9 +80,7 @@ function leadcrm_step4b_process_event(array $event): void
     $wpdb->update($table, ['status' => 'completed', 'processed_at' => gmdate('Y-m-d H:i:s'), 'last_error' => null], ['id' => $event_id]);
 }
 
-
-
-/** 4. External Adapter: Create or update contact in HubSpot and save mapping. */
+/** 4. External Adapter: Create or update contact in HubSpot with Graceful Degradation. */
 function leadcrm_step4b_sync_hubspot_contact(int $lead_id, array $properties): string|\WP_Error
 {
     global $wpdb;
@@ -94,17 +97,25 @@ function leadcrm_step4b_sync_hubspot_contact(int $lead_id, array $properties): s
 
     $remote_id = $mapping['crm_record_id'] ?? null;
     $url       = 'https://api.hubapi.com/crm/v3/objects/contacts' . ($remote_id ? '/' . rawurlencode($remote_id) : '');
+    $method    = $remote_id ? 'PATCH' : 'POST';
 
-    $response = wp_remote_request($url, [
-        'method'  => $remote_id ? 'PATCH' : 'POST',
-        'timeout' => 15,
-        'headers' => [
-            'Authorization' => 'Bearer ' . HUBSPOT_ACCESS_TOKEN,
-            'Content-Type'  => 'application/json',
-        ],
-        'body'    => wp_json_encode(['properties' => $properties]),
-    ]);
+    if (! $remote_id && empty($properties['hs_lead_status'])) {
+        $properties['hs_lead_status'] = 'NEW';
+    }
 
+    $send_request = static function (array $props) use ($url, $method) {
+        return wp_remote_request($url, [
+            'method'  => $method,
+            'timeout' => 15,
+            'headers' => [
+                'Authorization' => 'Bearer ' . HUBSPOT_ACCESS_TOKEN,
+                'Content-Type'  => 'application/json',
+            ],
+            'body'    => wp_json_encode(['properties' => $props]),
+        ]);
+    };
+
+    $response = $send_request($properties);
     if (is_wp_error($response)) {
         return $response;
     }
@@ -112,6 +123,31 @@ function leadcrm_step4b_sync_hubspot_contact(int $lead_id, array $properties): s
     $status = (int) wp_remote_retrieve_response_code($response);
     $raw    = (string) wp_remote_retrieve_body($response);
     $body   = (array) json_decode($raw, true);
+
+    // Graceful Degradation: কোনো কাস্টম/অপশনাল প্রপার্টি পোর্টালে না থাকলে সেটি বাদ দিয়ে একবার রিট্রাই করুন
+    if ($status === 400 && ! empty($body['errors']) && is_array($body['errors'])) {
+        $stripped = false;
+        foreach ($body['errors'] as $err) {
+            if (($err['code'] ?? '') === 'PROPERTY_DOESNT_EXIST' && ! empty($err['context']['propertyName'][0])) {
+                $missing_prop = (string) $err['context']['propertyName'][0];
+                if (isset($properties[$missing_prop])) {
+                    unset($properties[$missing_prop]);
+                    $stripped = true;
+                }
+            }
+        }
+
+        if ($stripped && ! empty($properties)) {
+            $response = $send_request($properties);
+            if (is_wp_error($response)) {
+                return $response;
+            }
+            $status = (int) wp_remote_retrieve_response_code($response);
+            $raw    = (string) wp_remote_retrieve_body($response);
+            $body   = (array) json_decode($raw, true);
+        }
+    }
+
     $new_id = (string) ($body['id'] ?? '');
 
     if ($status < 200 || $status >= 300 || ! $new_id) {
